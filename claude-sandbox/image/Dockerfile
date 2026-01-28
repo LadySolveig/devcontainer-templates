@@ -78,8 +78,11 @@ RUN sh -c "$(wget -O- https://github.com/deluan/zsh-in-docker/releases/download/
   -a "export PROMPT_COMMAND='history -a' && export HISTFILE=/commandhistory/.bash_history" \
   -x
 
-# Install Claude
-RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
+# Install Claude using the recommended native installation method
+RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION}
+
+# Add ~/.local/bin to PATH for claude binary
+ENV PATH=$PATH:/home/node/.local/bin
 
 # Copy default agents
 RUN mkdir -p /home/node/.claude/agents/
