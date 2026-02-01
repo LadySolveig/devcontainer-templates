@@ -90,15 +90,20 @@ for domain in \
     done < <(echo "$ips")
 done
 
-# Get host IP from default route
-HOST_IP=$(ip route | grep default | cut -d" " -f3)
-if [ -z "$HOST_IP" ]; then
-    echo "ERROR: Failed to detect host IP"
-    exit 1
+# Get the actual Docker network CIDR from the routing table
+HOST_NETWORK=$(ip route | grep "dev eth0 proto kernel scope link src" | awk '{print $1}')
+
+if [ -z "$HOST_NETWORK" ]; then
+    echo "WARNING: Could not detect Docker network CIDR, falling back to /24"
+    HOST_IP=$(ip route | grep default | cut -d" " -f3)
+    if [ -z "$HOST_IP" ]; then
+        echo "ERROR: Failed to detect host IP"
+        exit 1
+    fi
+    HOST_NETWORK=$(echo "$HOST_IP" | sed "s/\.[0-9]*$/.0\/24/")
 fi
 
-HOST_NETWORK=$(echo "$HOST_IP" | sed "s/\.[0-9]*$/.0\/24/")
-echo "Host network detected as: $HOST_NETWORK"
+echo "Docker network detected as: $HOST_NETWORK"
 
 # Set up remaining iptables rules
 iptables -A INPUT -s "$HOST_NETWORK" -j ACCEPT

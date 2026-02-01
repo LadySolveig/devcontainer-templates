@@ -4,10 +4,584 @@ This repository contains a collection of development container (devcontainer) te
 
 ## Available Templates
 - **Claude Sandbox**: A devcontainer template for setting up a sandbox environment for Claude, an AI assistant. This template includes configurations for terminal profiles and essential development tools.
+
+## Architecture
+
+The Claude Sandbox uses a **multi-container Docker Compose setup** with three services:
+
+- **workspace**: Main development environment with Claude CLI, Node.js 22, and strict firewall security
+- **playwright** (optional): MCP-based browser automation service for web testing, screenshots, and page analysis
+- **llama.cpp** (optional): Local LLM inference server with Vulkan GPU acceleration for running quantized language models
+
+### Multi-Container Benefits
+- **Official MCP Integration**: Uses Microsoft's official Playwright MCP server for native Claude Code integration
+- **Optional services**: Enable/disable Playwright and llama.cpp based on your needs
+- **Resource isolation**: Services run in separate containers with defined limits (2GB RAM, 2 CPU for Playwright)
+- **Network security**: Playwright has no firewall restrictions (for testing external websites), while workspace remains locked down
+- **Test local and external**: Can test both your local dev servers (`http://workspace:3000`) and external websites
+- **Local AI inference**: Run your own LLM models locally with GPU acceleration via llama.cpp
+- **Independent updates**: Update workspace, Playwright, and llama.cpp images separately
+
 ## Building Docker Images
-To build the Docker images associated with these devcontainer templates, navigate to the respective image directory and run the provided build script. For example, to build the Claude Sandbox image, use the following command:
+
+This repository uses **pre-built Docker images** for both services. Build them before using the devcontainer.
+
+### What's Included
+
+**Workspace Image:**
+- Node.js 22 LTS (supported until April 2027)
+- Claude Code CLI (native installation method)
+- Git, development tools, and utilities
+- Strict iptables firewall (whitelists GitHub, npm, Anthropic APIs)
+- Pre-configured Playwright MCP server (`@playwright/mcp`)
+- Default Claude agents (code-reviewer, debugger)
+- Zsh with Powerline10k theme
+
+**Playwright Image:**
+- Official Microsoft Playwright base image (v1.55.0)
+- Pre-installed browsers: Chromium, Firefox, Webkit
+- Xvfb for headless display rendering
+- Chromium CDP (Chrome DevTools Protocol) endpoint with HTTP proxy
+- Resource-limited for stability (2GB RAM, 2 CPU)
+
+### Build Workspace Image
 ```bash
 cd claude-sandbox/image
 ./build.sh
 ```
+
+**Available build arguments:**
+- `TZ`: Timezone (default: `Europe/Berlin`)
+- `CLAUDE_CODE_VERSION`: Claude Code version (default: `latest`)
+- `GIT_DELTA_VERSION`: Git Delta version (default: `0.18.2`)
+- `ZSH_IN_DOCKER_VERSION`: Zsh theme version (default: `1.2.0`)
+
+You can customize by setting environment variables before building:
+```bash
+export TZ=America/New_York
+export CLAUDE_CODE_VERSION=1.2.3
+./build.sh
+```
+
+### Build Playwright Image
+```bash
+cd claude-sandbox/playwright
+./build.sh
+```
+
+**Available build arguments:**
+- `PLAYWRIGHT_VERSION`: Playwright base image version (default: `v1.55.0`)
+
+You can customize by setting environment variables:
+```bash
+export PLAYWRIGHT_VERSION=v1.56.0
+./build.sh
+```
+
+**Note:** The Playwright base image (~2.5GB) includes all browsers. First build may take several minutes.
+
+### Build Both Images
+You can build both images sequentially:
+```bash
+cd claude-sandbox/image && ./build.sh
+cd ../playwright && ./build.sh
+```
+
+## Enabling/Disabling Playwright Service
+
+The Playwright service is **disabled by default**. To enable it:
+
+1. Edit `.devcontainer/devcontainer.json` and add `"playwright"` to `runServices`:
+   ```json
+   "runServices": ["workspace", "playwright"]
+   ```
+
+2. Rebuild your devcontainer in VS Code
+
+3. Verify Playwright is running:
+   ```bash
+   docker ps  # Should show both workspace and playwright containers
+   ```
+
+4. Claude Code will automatically detect and use the Playwright MCP server
+
+To disable Playwright, remove `"playwright"` from `runServices`:
+```json
+"runServices": ["workspace"]
+```
+
+## Using Playwright with Claude Code
+
+When enabled, Playwright is accessible through the **official Playwright MCP server**, which provides native integration with Claude Code.
+
+### What is MCP?
+
+MCP (Model Context Protocol) is an open standard by Anthropic that enables AI models to interact with external tools. The Playwright MCP server connects Claude Code to the Playwright browser server running in the separate container.
+
+### Architecture
+
+```
+┌─────────────────────────────────┐       ┌──────────────────────────────┐
+│  Workspace Container            │       │  Playwright Container        │
+│                                 │       │                              │
+│  - Claude Code                  │       │  - Chromium CDP Server       │
+│  - @playwright/mcp (MCP server) │──────►│  - CDP HTTP Proxy            │
+│  - Your dev server :3000        │       │  - Xvfb (headless display)   │
+│  - Strict firewall              │       │  - 2GB RAM, 2 CPU limits     │
+│                                 │       │  - No firewall               │
+└─────────────────────────────────┘       └──────────────────────────────┘
+         http://playwright:9222 (CDP Endpoint)
+```
+
+### Using Playwright with Claude
+
+Once enabled, simply ask Claude Code to interact with web pages:
+
+**Example Prompts:**
+
+```
+"Use Playwright to visit https://example.com and take a screenshot"
+
+"Navigate to https://github.com and get the page title"
+
+"Open my local dev server at http://workspace:3000 and test the login form"
+
+"Visit https://example.com and analyze the accessibility of the page"
+
+"Take a PDF of the current page"
+```
+
+Claude Code will automatically use the Playwright MCP server to:
+- ✅ Open browsers (Chromium, Firefox, or Webkit)
+- ✅ Navigate to URLs (external sites or local dev servers)
+- ✅ Take screenshots and PDFs
+- ✅ Execute JavaScript
+- ✅ Analyze page structure and accessibility
+- ✅ Interact with page elements
+
+### Testing Local Development
+
+You can test your local development server running in the workspace:
+
+```bash
+# In workspace: Start your dev server
+npm run dev  # Runs on http://localhost:3000
+
+# Ask Claude:
+"Use Playwright to visit http://workspace:3000 and test the homepage"
+```
+
+The Playwright container can access your workspace server via Docker network at `http://workspace:<port>`.
+
+### MCP Configuration
+
+The MCP server is **pre-configured in the workspace image** at `/home/node/.claude/.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp", "--cdp-endpoint", "http://playwright:9222"]
+    }
+  }
+}
+```
+
+This configuration is baked into the Docker image (just like the default agents), so Playwright MCP is automatically available when you enable the Playwright service. No manual setup required!
+
+### Manual Usage (Advanced)
+
+If you need to use Playwright programmatically (without Claude), you can connect to the browser server:
+
+**JavaScript/Node.js:**
+```javascript
+const { chromium } = require('playwright');
+
+// Connect via CDP endpoint
+const browser = await chromium.connectOverCDP('http://playwright:9222');
+const page = await browser.newPage();
+await page.goto('https://example.com');
+await page.screenshot({ path: 'screenshot.png' });
+await browser.close();
+```
+
+**Python:**
+```python
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    # Connect via CDP endpoint
+    browser = p.chromium.connect_over_cdp('http://playwright:9222')
+    page = browser.new_page()
+    page.goto('https://example.com')
+    page.screenshot(path='screenshot.png')
+    browser.close()
+```
+
+Note: You'll need to install the Playwright library in your workspace if using programmatically (`npm install playwright` or `pip install playwright`).
+
+### Screenshots and Artifacts
+
+When Claude takes screenshots or generates PDFs, they are saved in your workspace directory (accessible from both containers via the shared volume mount).
+
+## Resource Limits
+
+The Playwright service has defined resource limits for stability:
+- **CPU**: 2 cores maximum
+- **Memory**: 2GB maximum
+- **Shared Memory**: 2GB (required for Chromium rendering)
+
+## Using llama.cpp Service (Optional)
+
+The llama.cpp service provides a **local LLM inference server** with GPU acceleration, allowing you to run quantized language models on your own hardware.
+
+### What is llama.cpp?
+
+llama.cpp is a high-performance inference engine for large language models written in C++. It supports:
+- Quantized model formats (GGUF) for reduced memory usage
+- GPU acceleration via Vulkan (AMD/Intel) or CUDA (NVIDIA)
+- OpenAI-compatible API endpoints
+- Multiple model architectures (Llama, Mistral, Qwen, etc.)
+
+### Architecture
+
+```
+┌─────────────────────────────────┐       ┌──────────────────────────────┐
+│  Workspace Container            │       │  llama.cpp Container         │
+│                                 │       │                              │
+│  - Claude Code                  │       │  - llama.cpp server          │
+│  - Your applications            │──────►│  - Vulkan GPU acceleration   │
+│  - Strict firewall              │       │  - Quantized LLM models      │
+│                                 │       │  - OpenAI-compatible API     │
+└─────────────────────────────────┘       └──────────────────────────────┘
+         http://llama.cpp:8080 (REST API)
+```
+
+### Prerequisites
+
+Before enabling llama.cpp, ensure:
+
+1. **Docker image exists**: Build or pull the `llama.cpp:server-vulkan-local` image
+2. **Model file exists**: Place your GGUF model at `~/scripts/llama/models/` on the host
+3. **GPU drivers**: AMD Vulkan drivers installed on the host system
+4. **GPU device access**: `/dev/dri` device available
+
+### Enabling/Disabling llama.cpp Service
+
+The llama.cpp service is **disabled by default**. To enable it:
+
+1. Edit `.devcontainer/devcontainer.json` and add `"llama.cpp"` to `runServices`:
+   ```json
+   "runServices": ["workspace", "llama.cpp"]
+   ```
+
+2. Update the model path and configuration in `.devcontainer/docker-compose.yml`:
+   ```yaml
+   llama.cpp:
+     environment:
+       - LLAMA_ARG_MODEL=/models/your-model-name.gguf
+     volumes:
+       - /path/to/your/models:/models
+   ```
+
+3. Rebuild your devcontainer in VS Code
+
+4. Verify llama.cpp is running:
+   ```bash
+   docker ps  # Should show llama.cpp container
+   curl http://llama.cpp:8080/health  # Should return 200 OK
+   ```
+
+To disable llama.cpp, remove `"llama.cpp"` from `runServices`:
+```json
+"runServices": ["workspace"]
+```
+
+### Current Configuration
+
+The llama.cpp service in this setup is configured with:
+
+- **Model**: `Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf` (coding-focused model)
+- **GPU Backend**: Vulkan (AMD)
+- **GPU Layers**: 999 (offload all layers to GPU)
+- **Context Size**: 32768 tokens
+- **API Port**: 8080 (internal only, not exposed to host)
+- **Model Path**: `~/scripts/llama/models` (host directory mounted to container)
+
+### Usage from Workspace
+
+Once enabled, you can interact with the LLM server from your workspace:
+
+**Test the API:**
+```bash
+# Health check
+curl http://llama.cpp:8080/health
+
+# Get model info
+curl http://llama.cpp:8080/v1/models
+```
+
+**Text completion:**
+```bash
+curl http://llama.cpp:8080/v1/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Once upon a time",
+    "max_tokens": 100,
+    "temperature": 0.7
+  }'
+```
+
+**Chat completion (OpenAI-compatible):**
+```bash
+curl http://llama.cpp:8080/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messages": [
+      {"role": "system", "content": "You are a helpful assistant."},
+      {"role": "user", "content": "What is Docker?"}
+    ],
+    "max_tokens": 200
+  }'
+```
+
+### Programmatic Usage
+
+**Node.js/JavaScript:**
+```javascript
+const response = await fetch('http://llama.cpp:8080/v1/chat/completions', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    messages: [
+      { role: 'system', content: 'You are a helpful coding assistant.' },
+      { role: 'user', content: 'Explain async/await in JavaScript' }
+    ],
+    max_tokens: 300,
+    temperature: 0.7
+  })
+});
+const data = await response.json();
+console.log(data.choices[0].message.content);
+```
+
+**Python:**
+```python
+import requests
+
+response = requests.post(
+    'http://llama.cpp:8080/v1/chat/completions',
+    json={
+        'messages': [
+            {'role': 'system', 'content': 'You are a helpful coding assistant.'},
+            {'role': 'user', 'content': 'Explain list comprehensions in Python'}
+        ],
+        'max_tokens': 300,
+        'temperature': 0.7
+    }
+)
+print(response.json()['choices'][0]['message']['content'])
+```
+
+**Using OpenAI SDK (drop-in replacement):**
+```python
+from openai import OpenAI
+
+# Point to local llama.cpp server
+client = OpenAI(
+    base_url="http://llama.cpp:8080/v1",
+    api_key="not-needed"  # llama.cpp doesn't require API key
+)
+
+response = client.chat.completions.create(
+    model="local-model",  # Model name is ignored by llama.cpp
+    messages=[
+        {"role": "system", "content": "You are a helpful assistant."},
+        {"role": "user", "content": "Write a Python function to calculate fibonacci"}
+    ]
+)
+print(response.choices[0].message.content)
+```
+
+### Use Cases
+
+- **Privacy-focused AI**: Run LLMs locally without sending data to external APIs
+- **Cost reduction**: No API fees for inference
+- **Offline development**: Work with LLMs without internet connectivity
+- **Experimentation**: Test different models and configurations
+- **Low-latency inference**: Direct network access within Docker Compose
+- **Custom fine-tuned models**: Run your own trained models
+
+### GPU Configuration
+
+The service uses **Vulkan** for GPU acceleration (AMD GPUs):
+
+```yaml
+environment:
+  - LLAMA_ARG_N_GPU_LAYERS=999  # Offload all layers to GPU
+  - VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json  # AMD GPU
+  - LD_LIBRARY_PATH=/usr/lib64:${LD_LIBRARY_PATH:-}
+devices:
+  - /dev/dri:/dev/dri  # GPU device passthrough
+```
+
+**For NVIDIA GPUs**, you would need to:
+1. Use a CUDA-enabled llama.cpp image
+2. Replace `devices` with `runtime: nvidia`
+3. Remove Vulkan-specific environment variables
+
+### Performance Considerations
+
+- **Quantization**: Q6_K_L offers good balance between quality and performance
+- **GPU layers**: Set to 999 to offload all layers (requires sufficient VRAM)
+- **Context size**: Default is usually 2048-4096 tokens, configurable via `LLAMA_ARG_CTX_SIZE`
+- **Batch size**: Affects throughput, configurable via `LLAMA_ARG_BATCH_SIZE`
+
+### Troubleshooting
+
+**Container not starting:**
+```bash
+# Check logs
+docker logs <llama-cpp-container-id>
+
+# Common issues:
+# - Model file not found (check volume mount path)
+# - GPU device not accessible (check /dev/dri permissions)
+# - Insufficient VRAM for the model
+```
+
+**API not responding:**
+```bash
+# Verify container is running
+docker ps | grep llama.cpp
+
+# Test connection from workspace
+curl -v http://llama.cpp:8080/health
+
+# Check if port is exposed internally
+docker exec <workspace-container> ping llama.cpp
+```
+
+**Poor performance:**
+- Increase GPU layers if you have VRAM available
+- Use smaller quantization (Q4_K_M instead of Q6_K_L)
+- Check GPU utilization: `watch -n 1 cat /sys/class/drm/card0/device/gpu_busy_percent`
+
+### Security Considerations
+
+**llama.cpp Container:**
+- ✅ Port 8080 not exposed to host (internal Docker network only)
+- ✅ Network isolated from external access
+- ✅ GPU device access limited to `/dev/dri`
+- ✅ No internet access required once model is downloaded
+- ⚠️ Host directory mounted for models (read-only recommended)
+
+**Recommendation:** Only enable when needed for AI inference tasks. The service consumes GPU resources even when idle.
+
+## Configuration
+
+### Service Selection (.devcontainer/devcontainer.json)
+
+Control which services start by editing the `runServices` array:
+
+```json
+{
+  "runServices": ["workspace"]  // All optional services disabled
+}
+```
+
+To enable Playwright:
+```json
+{
+  "runServices": ["workspace", "playwright"]
+}
+```
+
+To enable llama.cpp:
+```json
+{
+  "runServices": ["workspace", "llama.cpp"]
+}
+```
+
+To enable both optional services:
+```json
+{
+  "runServices": ["workspace", "playwright", "llama.cpp"]
+}
+```
+
+## Volumes
+
+The setup uses Docker named volumes for persistence:
+
+**Workspace volumes:**
+- `claude-code-bashhistory`: Bash command history (persistent across rebuilds)
+- `claude-code-config`: Claude CLI configuration, MCP settings, and agents (persistent across rebuilds)
+
+**Playwright volumes:**
+- `playwright_browsers`: Pre-installed Playwright browsers (~2GB) - Chromium, Firefox, Webkit (persistent across rebuilds)
+
+**Shared workspace:**
+- Your project files at `/workspace` are bind-mounted and accessible from both containers
+
+## Troubleshooting
+
+### Playwright Service Not Starting
+```bash
+# Check if Playwright is in runServices
+cat .devcontainer/devcontainer.json | grep runServices
+
+# Check container status
+docker ps
+
+# View Playwright logs
+docker logs <playwright-container-id>
+```
+
+### MCP Server Not Detected
+```bash
+# Verify MCP configuration exists
+cat /home/node/.claude/.mcp.json
+
+# Check if @playwright/mcp is installed
+npm list -g @playwright/mcp
+```
+
+### Connection Issues
+```bash
+# Test CDP endpoint from workspace
+curl -v http://playwright:9222/json/version
+```
+
+## Security Considerations
+
+**Workspace Container:**
+- ✅ Strict iptables firewall blocks unauthorized outbound connections
+- ✅ Only whitelisted domains: GitHub, npm registry, Anthropic APIs, VS Code services
+- ✅ Runs as non-root user (`node`)
+- ✅ Cannot access arbitrary websites (by design)
+
+**Playwright Container:**
+- ⚠️ No firewall restrictions (required for testing websites)
+- ✅ Network isolated from host (only workspace can access it)
+- ✅ Resource limited (2GB RAM, 2 CPU cores)
+- ✅ Port 9222 not exposed to host (internal only)
+
+**llama.cpp Container:**
+- ✅ Port 8080 not exposed to host (internal Docker network only)
+- ✅ Network isolated from external access
+- ✅ GPU device access limited to `/dev/dri`
+- ✅ No internet access required for operation
+- ⚠️ Host directory mounted for models (ensure models are from trusted sources)
+- ⚠️ Consumes GPU resources even when idle
+
+**Recommendations:**
+- Only enable optional services (Playwright, llama.cpp) when actively needed
+- Disable them when not in use by removing from `runServices`
+- For llama.cpp: only load models from trusted sources to prevent model-based attacks
+
+## Further Documentation
+
 Further explanations about this devcontainer and usage can be found in [SimplySmart-IT/Dev-Utils/wiki/Claude-Code-DevContainer](https://git.simplysmart-it.de/SimplySmart-IT/Dev-Utils/wiki/Claude-Code-DevContainer).

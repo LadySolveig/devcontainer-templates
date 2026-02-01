@@ -1,0 +1,15 @@
+{
+  "name": "claude-sandbox-playwright",
+  "version": "1.0.0",
+  "description": "Playwright Browser Server for Claude Sandbox MCP",
+  "scripts": {
+    "start": "playwright run-server --port 3000 --host 0.0.0.0 $PLAYWRIGHT_ARGS"
+  },
+  "dependencies": {
+    "playwright": "^1.55.0",
+    "http-proxy": "^1.18.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

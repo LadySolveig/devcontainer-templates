@@ -1,4 +1,4 @@
-FROM node:20
+FROM node:22
 
 ARG TZ
 ENV TZ="$TZ"
@@ -61,6 +61,9 @@ USER node
 ENV NPM_CONFIG_PREFIX=/usr/local/share/npm-global
 ENV PATH=$PATH:/usr/local/share/npm-global/bin
 
+# Install Playwright MCP server for Claude Code integration
+RUN npm install -g @playwright/mcp
+
 # Set the default shell to zsh rather than sh
 ENV SHELL=/bin/zsh
 
@@ -78,19 +81,26 @@ RUN sh -c "$(wget -O- https://github.com/deluan/zsh-in-docker/releases/download/
   -a "export PROMPT_COMMAND='history -a' && export HISTFILE=/commandhistory/.bash_history" \
   -x
 
-# Install Claude using the recommended native installation method
-RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION}
+# Add ~/.local/bin to PATH for claude binary (set before installation)
+ENV PATH=/home/node/.local/bin:$PATH
 
-# Add ~/.local/bin to PATH for claude binary
-ENV PATH=$PATH:/home/node/.local/bin
+# Install Claude using the recommended native installation method (optional)
+RUN echo "Installing Claude (version: ${CLAUDE_CODE_VERSION})"; \
+      curl --retry 5 --retry-delay 5 --retry-connrefused -fsSL https://claude.ai/install.sh | bash -s -- ${CLAUDE_CODE_VERSION} && \
+      which claude && \
+      claude --version;
 
-# Copy default agents
+# Copy default agents and MCP configuration
 RUN mkdir -p /home/node/.claude/agents/
-COPY agents/ /home/node/.claude/agents/
+COPY --chown=node:node agents/ /home/node/.claude/agents/
+COPY --chown=node:node mcp.json /home/node/.claude/mcp.json
+
 # Copy and set up firewall script
 COPY init-firewall.sh /usr/local/bin/
+
 USER root
 RUN chmod +x /usr/local/bin/init-firewall.sh && \
   echo "node ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh" > /etc/sudoers.d/node-firewall && \
   chmod 0440 /etc/sudoers.d/node-firewall
+
 USER node

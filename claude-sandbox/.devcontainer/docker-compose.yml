@@ -1,0 +1,75 @@
+version: "3.8"
+
+services:
+  workspace:
+    image: git.simplysmart-it.de/simplysmart-it/claude-sandbox-devcontainer:latest
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - ..:/workspace:cached
+      - claude-code-bashhistory:/commandhistory
+      - claude-code-config:/home/node/.claude
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=4096"
+      CLAUDE_CONFIG_DIR: "/home/node/.claude"
+      POWERLEVEL9K_DISABLE_GITSTATUS: "true"
+    command: sleep infinity
+    networks:
+      - claude-network
+    restart: unless-stopped
+
+  playwright:
+    image: git.simplysmart-it.de/simplysmart-it/claude-sandbox-playwright:latest
+    expose:
+      - "9222" # CDP Endpoint for Playwright Browser Server
+    environment:
+      DISPLAY: ":99"
+      NODE_ENV: "production"
+    shm_size: 2gb
+    healthcheck:
+      test: ["CMD", "/app/healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
+    networks:
+      - claude-network
+    restart: unless-stopped
+
+  llama.cpp:
+    image: llama.cpp:server-vulkan-local
+    restart: unless-stopped
+    environment:
+      - LLAMA_ARG_N_GPU_LAYERS=999
+      - LLAMA_ARG_MODEL=/models/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf
+      - VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json
+      - LD_LIBRARY_PATH=/usr/lib64:${LD_LIBRARY_PATH:-}
+    expose:
+      - "8080" # port for API
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ~/scripts/llama/models:/models
+    command: >
+      --host 0.0.0.0
+      --ctx-size 32768
+      --temp 0.7
+      --top-k 20
+      --top-p 0.8
+      --repeat-penalty 1.05
+    networks:
+      - claude-network
+
+networks:
+  claude-network:
+    driver: bridge
+
+volumes:
+  claude-code-bashhistory:
+  claude-code-config:
