@@ -34,7 +34,9 @@ This repository uses **pre-built Docker images** for both services. Build them b
 - Git, development tools, and utilities
 - Strict iptables firewall (whitelists GitHub, npm, Anthropic APIs)
 - Pre-configured Playwright MCP server (`@playwright/mcp`)
-- Default Claude agents (code-reviewer, debugger)
+- Default Claude agents (code-reviewer, debugger, joomla-php-expert)
+- PHP 8.5 (via Sury repository, with common extensions: mbstring, xml, curl, zip, bcmath, intl, gd, mysql, pgsql, sqlite3, ldap)
+- Git worktree support (`init-git-worktree.sh`)
 - Zsh with Powerline10k theme
 
 **Playwright Image:**
@@ -54,7 +56,7 @@ cd claude-sandbox/image
 - `TZ`: Timezone (default: `Europe/Berlin`)
 - `CLAUDE_CODE_VERSION`: Claude Code version (default: `latest`)
 - `GIT_DELTA_VERSION`: Git Delta version (default: `0.18.2`)
-- `ZSH_IN_DOCKER_VERSION`: Zsh theme version (default: `1.2.0`)
+- `ZSH_IN_DOCKER_VERSION`: Zsh theme version (default: `1.2.1`)
 
 You can customize by setting environment variables before building:
 ```bash
@@ -479,6 +481,32 @@ docker exec <workspace-container> ping llama.cpp
 
 **Recommendation:** Only enable when needed for AI inference tasks. The service consumes GPU resources even when idle.
 
+## Git Worktree Support
+
+The workspace image includes built-in support for Git worktrees. When the `/workspace` directory is a git worktree (i.e., contains a `.git` file rather than a `.git` directory), the `init-git-worktree.sh` script automatically configures the environment.
+
+### How It Works
+
+On container start, the script detects a worktree setup and sets the following environment variables (sourced automatically via `.zshrc`):
+
+```bash
+GIT_DIR=/workspace-git-main/worktrees/<worktree-name>
+GIT_WORK_TREE=/workspace
+GIT_COMMON_DIR=/workspace-git-main
+```
+
+This gives the container **read-only git access** — you can view history, status, and diffs, but commits and pushes must be made from the host environment.
+
+### Requirements
+
+- Mount the main `.git` directory of the parent repository at `/workspace-git-main` in your `docker-compose.yml`
+- The `init-git-worktree.sh` script is run with sudo privileges (configured via sudoers)
+
+### Limitations
+
+- ⚠️ Container has read-only git access by design
+- Write operations (commit, push, branch creation) must be performed on the host
+
 ## Configuration
 
 ### Service Selection (.devcontainer/devcontainer.json)
@@ -559,7 +587,7 @@ curl -v http://playwright:9222/json/version
 
 **Workspace Container:**
 - ✅ Strict iptables firewall blocks unauthorized outbound connections
-- ✅ Only whitelisted domains: GitHub, npm registry, Anthropic APIs, VS Code services
+- ✅ Only whitelisted domains: GitHub, npm registry, Anthropic APIs, VS Code services, intelephense.com
 - ✅ Runs as non-root user (`node`)
 - ✅ Cannot access arbitrary websites (by design)
 
