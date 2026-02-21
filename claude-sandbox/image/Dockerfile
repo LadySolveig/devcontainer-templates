@@ -26,6 +26,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   nano \
   vim \
   zip \
+  lsb-release \
+  ca-certificates \
+  apt-transport-https \
+  software-properties-common \
+  wget \
+  && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Add Sury PHP repository and install PHP 8.5
+RUN wget -qO /etc/apt/trusted.gpg.d/php.gpg https://packages.sury.org/php/apt.gpg && \
+  echo "deb https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list && \
+  apt-get update && apt-get install -y --no-install-recommends \
+  php8.5-cli \
+  php8.5-common \
+  php8.5-curl \
+  php8.5-mbstring \
+  php8.5-xml \
+  php8.5-zip \
+  php8.5-bcmath \
+  php8.5-intl \
+  php8.5-gd \
+  php8.5-mysql \
+  php8.5-pgsql \
+  php8.5-sqlite3 \
+  php8.5-ldap \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Ensure default node user has access to /usr/local/share
@@ -73,7 +97,7 @@ ENV EDITOR=nano
 ENV VISUAL=nano
 
 # Default powerline10k theme
-ARG ZSH_IN_DOCKER_VERSION=1.2.0
+ARG ZSH_IN_DOCKER_VERSION=1.2.1
 RUN sh -c "$(wget -O- https://github.com/deluan/zsh-in-docker/releases/download/v${ZSH_IN_DOCKER_VERSION}/zsh-in-docker.sh)" -- \
   -p git \
   -p fzf \
@@ -99,9 +123,21 @@ COPY --chown=node:node mcp.json /home/node/.claude/mcp.json
 # Copy and set up firewall script
 COPY init-firewall.sh /usr/local/bin/
 
+# Copy and set up git worktree script
+COPY init-git-worktree.sh /usr/local/bin/
+
 USER root
 RUN chmod +x /usr/local/bin/init-firewall.sh && \
+  chmod +x /usr/local/bin/init-git-worktree.sh && \
   echo "node ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh" > /etc/sudoers.d/node-firewall && \
-  chmod 0440 /etc/sudoers.d/node-firewall
+  echo "node ALL=(root) NOPASSWD: /usr/local/bin/init-git-worktree.sh" > /etc/sudoers.d/node-git-worktree && \
+  chmod 0440 /etc/sudoers.d/node-firewall && \
+  chmod 0440 /etc/sudoers.d/node-git-worktree
 
+# Integrate git worktree env sourcing into .zshrc
 USER node
+RUN echo '' >> /home/node/.zshrc && \
+  echo '# Git worktree environment variables (if exists)' >> /home/node/.zshrc && \
+  echo 'if [ -f ~/.git-worktree-env ]; then' >> /home/node/.zshrc && \
+  echo '  source ~/.git-worktree-env' >> /home/node/.zshrc && \
+  echo 'fi' >> /home/node/.zshrc

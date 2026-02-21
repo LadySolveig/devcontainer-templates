@@ -1,5 +1,5 @@
 {
-  "name": "Claude Code Sandbox",
+  "name": "Claude Sandbox  - ${localWorkspaceFolderBasename}",
   "dockerComposeFile": "docker-compose.yml",
   "service": "workspace",
   "runServices": ["workspace"],
@@ -18,7 +18,7 @@
         "bmewburn.vscode-intelephense-client"
       ],
       "settings": {
-        "editor.formatOnSave": true,
+        "editor.formatOnSave": false,
         "editor.defaultFormatter": "esbenp.prettier-vscode",
         "editor.codeActionsOnSave": {
           "source.fixAll.eslint": "explicit"
@@ -37,15 +37,20 @@
       }
     }
   },
-  "remoteUser": "node",
-  "remoteEnv": {
-    "ANTHROPIC_MODEL": "sonnet"
-  },
+  "mounts": [
+    "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
+    "source=claude-code-config-${devcontainerId},target=/home/node/.claude,type=volume"
+  ],
   "containerEnv": {
     "NODE_OPTIONS": "--max-old-space-size=4096",
     "CLAUDE_CONFIG_DIR": "/home/node/.claude",
     "POWERLEVEL9K_DISABLE_GITSTATUS": "true"
   },
-  "postStartCommand": "sudo /usr/local/bin/init-claude-config.sh && sudo /usr/local/bin/init-firewall.sh",
+  "remoteUser": "node",
+  "remoteEnv": {
+    "ANTHROPIC_MODEL": "sonnet"
+  },
+  "initializeCommand": "bash -c 'DC=\".devcontainer/claude\"; GM=\"$DC/git-main\"; [ -L \"$GM\" ] && unlink \"$GM\" || [ -e \"$GM\" ] && rm -rf \"$GM\" || true; if [ -f .git ] && grep -q \"gitdir:\" .git 2>/dev/null; then GD=$(grep \"gitdir:\" .git | cut -d\" \" -f2); [[ ! \"$GD\" = /* ]] && GD=\"$(cd \"$(dirname \"$GD\")\" 2>/dev/null && pwd)/$(basename \"$GD\")\" || true; MD=$(echo \"$GD\" | sed \"s|/worktrees/[^/]*$||\"); [ -d \"$MD\" ] && ln -s \"$MD\" \"$GM\" || mkdir -p \"$GM\"; else mkdir -p \"$GM\"; fi;'",
+  "postStartCommand": "sudo /usr/local/bin/init-git-worktree.sh && sudo /usr/local/bin/init-firewall.sh",
   "waitFor": "postStartCommand"
 }
