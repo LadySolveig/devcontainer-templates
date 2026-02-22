@@ -1,12 +1,24 @@
 {
-	"name": "ssitdocker.devcontainer-joomla",
-	"dockerComposeFile": [
-		"docker-compose.yml"
-	],
-	"service": "web.local",
-	"workspaceFolder": "/var/www/html",
-	"shutdownAction": "stopCompose",
-	"remoteUser": "docker",
-	"updateRemoteUserUID": true,
-	"portsAttributes": {}
+  "name": "ssitdocker.devcontainer-joomla",
+  "dockerComposeFile": [
+    "docker-compose.yml"
+  ],
+  "service": "web.local",
+  "runServices": ["web.local", "caddy", "mysql", "maildev", "phpmyadmin"],
+  "workspaceFolder": "/var/www/html",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "arturock.gitstash",
+        "mhutchie.git-graph",
+        "waderyan.gitblame",
+        "vivaxy.vscode-conventional-commits",
+        "bmewburn.vscode-intelephense-client"
+      ]
+    }
+  },
+  "shutdownAction": "stopCompose",
+  "remoteUser": "docker",
+  "updateRemoteUserUID": true,
+  "portsAttributes": {}
 }
