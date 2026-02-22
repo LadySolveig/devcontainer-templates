@@ -12,7 +12,6 @@ set -euo pipefail
 
 WEBROOT="/var/www/html"
 LOG_PREFIX="[init-joomla]"
-GITHUB_API="https://api.github.com/repos/joomla/joomla-cms/releases"
 
 log() { echo "$LOG_PREFIX $*"; }
 
@@ -68,10 +67,14 @@ else
     log "Using exact tag: $TAG"
 fi
 
-# ── Fetch asset URL for the full package zip ─────────────────────────────────
+# ── Fetch asset URL and SHA256 checksum ──────────────────────────────────────
+# Outputs two lines: <download_url> and <sha256_hex>.
+# The SHA256 is parsed from the release body markdown table where Joomla
+# publishes it alongside each asset, e.g.:
+#   | [ZIP Archive (.zip)](…/Joomla_X.Y.Z-Stable-Full_Package.zip) | `<64-hex>` |
 log "Fetching release info for tag $TAG…"
-ASSET_URL=$(python3 - "$TAG" <<'PYEOF'
-import sys, json, urllib.request, urllib.error
+mapfile -t FETCH_OUTPUT < <(python3 - "$TAG" <<'PYEOF'
+import sys, json, re, urllib.request, urllib.error
 
 tag = sys.argv[1]
 url = f"https://api.github.com/repos/joomla/joomla-cms/releases/tags/{tag}"
@@ -89,26 +92,60 @@ except urllib.error.URLError as e:
     print(f"ERROR: GitHub API request failed: {e}", file=sys.stderr)
     sys.exit(1)
 
+# Find the Full_Package.zip asset
+asset_url = None
+asset_name = None
 for asset in release.get("assets", []):
     name = asset.get("name", "")
     if name.endswith("-Full_Package.zip"):
-        print(asset["browser_download_url"])
-        sys.exit(0)
+        asset_url = asset["browser_download_url"]
+        asset_name = name
+        break
 
-print(f"ERROR: No *-Full_Package.zip asset found for tag '{tag}'.", file=sys.stderr)
-sys.exit(1)
+if not asset_url:
+    print(f"ERROR: No *-Full_Package.zip asset found for tag '{tag}'.", file=sys.stderr)
+    sys.exit(1)
+
+# Extract SHA256 from the release body markdown table.
+# Pattern: asset filename appears in a link URL, followed by | `<64-hex>` |
+body = release.get("body", "")
+pattern = re.escape(asset_name) + r'[^\n|]*\|\s*`([a-f0-9]{64})`'
+m = re.search(pattern, body)
+if m:
+    print(asset_url)
+    print(m.group(1))
+else:
+    print(asset_url)   # hash line intentionally omitted
+sys.exit(0)
 PYEOF
 )
 
-log "Download URL: $ASSET_URL"
+ASSET_URL="${FETCH_OUTPUT[0]}"
+EXPECTED_SHA256="${FETCH_OUTPUT[1]:-}"   # empty when not found in release body
 
-# ── Download and extract ─────────────────────────────────────────────────────
+log "Download URL: $ASSET_URL"
+[ -n "$EXPECTED_SHA256" ] && log "Expected SHA256: $EXPECTED_SHA256"
+
+# ── Download ─────────────────────────────────────────────────────────────────
 TMPZIP=$(mktemp /tmp/joomla-XXXXXX.zip)
 trap 'rm -f "$TMPZIP"' EXIT
 
 log "Downloading Joomla $TAG…"
 curl -fsSL --retry 3 --retry-delay 5 -o "$TMPZIP" "$ASSET_URL"
 
+# ── Verify checksum ───────────────────────────────────────────────────────────
+if [ -n "$EXPECTED_SHA256" ]; then
+    log "Verifying SHA256 checksum…"
+    echo "$EXPECTED_SHA256  $TMPZIP" | sha256sum -c --quiet || {
+        log "ERROR: SHA256 verification failed – aborting installation."
+        exit 1
+    }
+    log "SHA256 verified."
+else
+    log "WARNING: No SHA256 checksum published for this release (expected for Joomla 4.x and older). Skipping verification."
+fi
+
+# ── Extract ───────────────────────────────────────────────────────────────────
 log "Extracting to $WEBROOT…"
 unzip -q "$TMPZIP" -d "$WEBROOT"
 
