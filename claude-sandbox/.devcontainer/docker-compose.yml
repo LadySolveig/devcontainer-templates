@@ -43,22 +43,6 @@ services:
       - claude-network
     restart: unless-stopped
 
-  fetch:
-    image: git.simplysmart-it.de/simplysmart-it/claude-sandbox-fetch:latest
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
-    expose:
-      - "8808" # MCP SSE endpoint for fetch tool
-    deploy:
-      resources:
-        limits:
-          cpus: "1"
-          memory: 512M
-    networks:
-      - claude-network
-    restart: unless-stopped
-
   llama.cpp:
     image: llama.cpp:server-vulkan-local
     restart: unless-stopped

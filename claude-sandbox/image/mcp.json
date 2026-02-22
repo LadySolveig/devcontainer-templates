@@ -3,11 +3,6 @@
     "playwright": {
       "command": "npx",
       "args": ["@playwright/mcp", "--cdp-endpoint", "http://playwright:9222"]
-    },
-    "_comment_fetch": "The fetch entry below requires the fetch service in runServices. If disabled, Claude Code will log a connection error on startup — this is expected and harmless.",
-    "fetch": {
-      "type": "sse",
-      "url": "http://fetch:8808/sse"
     }
   }
 }
