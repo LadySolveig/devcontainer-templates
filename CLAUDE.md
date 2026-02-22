@@ -83,7 +83,7 @@ VS Code Devcontainer
 | `joomla/.devcontainer/devcontainer.json` | Devcontainer spec; attaches VS Code to `web.local` service |
 | `joomla/.devcontainer/docker-compose.yml` | Defines `web.local`, `caddy`, `mysql`, `phpmyadmin`, `maildev` |
 | `joomla/.devcontainer/Caddyfile` | Caddy TLS reverse proxy rules for `*.test` domains |
-| `joomla/.devcontainer/.env.example` | Override `CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT` for parallel instances |
+| `joomla/.devcontainer/.env.example` | Override `CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`/`BS_DOMAIN` for parallel instances or custom domains |
 
 ## Pre-installed Claude Agents
 
@@ -123,6 +123,8 @@ Located in `joomla/.devcontainer/`. Services:
 - App: `https://example.test`
 - phpMyAdmin: `https://pma.example.test`
 - Maildev: `https://maildev.example.test`
+- Browser-sync proxy: `https://bs.example.test`
+- Browser-sync UI: `https://bs-ui.example.test`
 
 **Port conflicts** (multiple parallel instances): copy `.env.example` → `.env` and set `CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`.
 

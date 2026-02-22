@@ -21,6 +21,7 @@ This repository contains a collection of development container (devcontainer) te
   - [URLs](#urls)
   - [Setup](#setup)
   - [Xdebug](#xdebug)
+  - [Browser-sync](#browser-sync)
   - [Source Code](#source-code)
   - [Trusting Caddy's Root CA on the Host System](#trusting-caddys-root-ca-on-the-host-system)
 - [Further Documentation](#further-documentation)
@@ -656,6 +657,8 @@ After adding host entries (see setup below), services are available at:
 - **Application**: `https://example.test`
 - **phpMyAdmin**: `https://pma.example.test`
 - **Maildev**: `https://maildev.example.test`
+- **Browser-sync proxy**: `https://bs.example.test`
+- **Browser-sync UI**: `https://bs-ui.example.test`
 
 > **Note:** `example.test` is a placeholder. Replace it with your project's domain in the `Caddyfile` and your hosts file / dnsmasq config.
 
@@ -665,7 +668,7 @@ After adding host entries (see setup below), services are available at:
 
    ```
    # /etc/hosts (Linux/macOS) or C:\Windows\System32\drivers\etc\hosts (Windows)
-   127.0.0.1 example.test maildev.example.test pma.example.test
+   127.0.0.1 example.test maildev.example.test pma.example.test bs.example.test bs-ui.example.test
    ```
 
    Alternatively, configure dnsmasq:
@@ -674,11 +677,12 @@ After adding host entries (see setup below), services are available at:
    address=/.test/127.0.0.1
    ```
 
-2. **Configure ports** (optional — required if running multiple instances in parallel on the same domain):
+2. **Configure ports and domains** (optional — required if running multiple instances in parallel or using a custom domain):
 
    ```bash
    cp joomla/.devcontainer/.env.example joomla/.devcontainer/.env
-   # Edit CADDY_HTTP_PORT and CADDY_HTTPS_PORT as needed
+   # Edit CADDY_HTTP_PORT and CADDY_HTTPS_PORT to avoid port conflicts
+   # Edit BS_DOMAIN to match your browser-sync subdomain (e.g. bs.myproject.test)
    ```
 
 3. **Open in VS Code** and select "Reopen in Container" when prompted.
@@ -688,6 +692,31 @@ After adding host entries (see setup below), services are available at:
 Xdebug is pre-configured in the `web.local` container and can be triggered on demand:
 - **Trigger mode**: `start_with_request=trigger`
 - **IDE key**: `VSCODE`
+
+### Browser-sync
+
+Browser-sync is **opt-in**. To enable it, uncomment the three `STARTUP_COMMAND` lines
+in `docker-compose.yml` under `web.local`:
+
+```yaml
+STARTUP_COMMAND_03: sudo chown docker:docker /home/docker/bs /home/docker/bs/node_modules
+STARTUP_COMMAND_04: sudo touch /var/log/browsersync.log && sudo chown docker:docker /var/log/browsersync.log
+STARTUP_COMMAND_05: cd /home/docker/bs && npm install && nohup npx browser-sync start --config bs-config.js >> /var/log/browsersync.log 2>&1 &
+```
+
+Once enabled, browser-sync proxies Apache on port 80 and watches
+`/var/www/html/**/*.{php,html,css,js,xml,json,ini}` for live reloads.
+
+Socket.io connections are routed through Caddy (port 443) via the `socket.domain`
+setting in `bs-config.js`, so no direct access to port 3000 is needed on the host.
+
+**Check logs:**
+```bash
+docker compose exec web.local cat /var/log/browsersync.log
+```
+
+**Custom domain:** if you changed `example.test` in the Caddyfile, also set
+`BS_DOMAIN` in `.env` to match (e.g. `BS_DOMAIN=bs.myproject.test`).
 
 ### Source Code
 

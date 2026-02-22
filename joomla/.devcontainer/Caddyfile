@@ -12,3 +12,13 @@ pma.example.test {
     tls internal
     reverse_proxy phpmyadmin:80
 }
+
+bs.example.test {
+    tls internal
+    reverse_proxy web.local:3000
+}
+
+bs-ui.example.test {
+    tls internal
+    reverse_proxy web.local:3001
+}

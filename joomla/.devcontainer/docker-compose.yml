@@ -7,7 +7,11 @@ services:
     environment:
       STARTUP_COMMAND_01: sudo chown docker:docker /home/docker
       STARTUP_COMMAND_02: /usr/local/bin/init-joomla.sh
+      # STARTUP_COMMAND_03: sudo chown docker:docker /home/docker/bs /home/docker/bs/node_modules
+      # STARTUP_COMMAND_04: sudo touch /var/log/browsersync.log && sudo chown docker:docker /var/log/browsersync.log
+      # STARTUP_COMMAND_05: cd /home/docker/bs && npm install && nohup npx browser-sync start --config bs-config.js >> /var/log/browsersync.log 2>&1 &
       JOOMLA_VERSION: ${JOOMLA_VERSION:-}
+      BS_DOMAIN: ${BS_DOMAIN:-bs.example.test}
       PHP_INI_XDEBUG__START_WITH_REQUEST: trigger
       PHP_INI_XDEBUG__IDEKEY: VSCODE
       # PHP INI ERROR LOG
@@ -22,6 +26,9 @@ services:
       # Web document root (contains dev sites and symlinks to custom sites)
       - ../../src:/usr/src/project
       - ./init-joomla.sh:/usr/local/bin/init-joomla.sh:ro
+      - ./bs-config.js:/home/docker/bs/bs-config.js:ro
+      - ./package.json:/home/docker/bs/package.json:ro
+      - bs_node_modules:/home/docker/bs/node_modules
     extra_hosts:
       - host.docker.internal:host-gateway
     networks:
@@ -76,3 +83,4 @@ volumes:
   mysql_8_0_data:
   caddy_data:
   caddy_config:
+  bs_node_modules:
