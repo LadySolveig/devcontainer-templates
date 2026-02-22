@@ -701,7 +701,7 @@ Caddy generates a local root CA (stored in the `caddy_data` volume) and uses it 
 
 ```bash
 docker compose -f joomla/.devcontainer/docker-compose.yml cp \
-  caddy:/data/pki/authorities/local/root.crt \
+  caddy:/data/caddy/pki/authorities/local/root.crt \
   caddy-root-ca.crt
 ```
 
