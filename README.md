@@ -2,8 +2,32 @@
 
 This repository contains a collection of development container (devcontainer) templates and Docker images designed to streamline the setup of development environments for various projects. Each template is tailored to specific use cases, providing pre-configured settings and dependencies to enhance productivity.
 
+## Table of Contents
+
+- [Available Templates](#available-templates)
+- [Architecture](#architecture)
+- [Building Docker Images](#building-docker-images)
+- [Enabling/Disabling Playwright Service](#enablingdisabling-playwright-service)
+- [Using Playwright with Claude Code](#using-playwright-with-claude-code)
+- [Resource Limits](#resource-limits)
+- [Using llama.cpp Service (Optional)](#using-llamacpp-service-optional)
+- [Git Worktree Support](#git-worktree-support)
+- [Configuration](#configuration)
+- [Volumes](#volumes)
+- [Troubleshooting](#troubleshooting-1)
+- [Security Considerations](#security-considerations-1)
+- [Joomla Devcontainer](#joomla-devcontainer)
+  - [Services](#services)
+  - [URLs](#urls)
+  - [Setup](#setup)
+  - [Xdebug](#xdebug)
+  - [Source Code](#source-code)
+  - [Trusting Caddy's Root CA on the Host System](#trusting-caddys-root-ca-on-the-host-system)
+- [Further Documentation](#further-documentation)
+
 ## Available Templates
 - **Claude Sandbox**: A devcontainer template for setting up a sandbox environment for Claude, an AI assistant. This template includes configurations for terminal profiles and essential development tools.
+- **Joomla**: A devcontainer template for Joomla / PHP development with MySQL, phpMyAdmin, Maildev, and a Caddy HTTPS reverse proxy for `.test` domains.
 
 ## Architecture
 
@@ -609,6 +633,106 @@ curl -v http://playwright:9222/json/version
 - Only enable optional services (Playwright, llama.cpp) when actively needed
 - Disable them when not in use by removing from `runServices`
 - For llama.cpp: only load models from trusted sources to prevent model-based attacks
+
+## Joomla Devcontainer
+
+The `joomla/` template provides a full PHP development stack for Joomla (and general PHP) development.
+
+### Services
+
+| Service | Image | Purpose |
+|---------|-------|---------|
+| `web.local` | `thecodingmachine/php:8.5-v5-apache-node24` | PHP 8.5 + Apache web server with Node 24, workspace at `/var/www/html` |
+| `caddy` | `caddy:2` | Reverse proxy with automatic internal TLS for `.test` domains |
+| `mysql` | `mysql:8.0` | MySQL 8.0 database (`root` / `root`) |
+| `phpmyadmin` | `phpmyadmin:latest` | Web-based database management |
+| `maildev` | `maildev/maildev` | Catches outgoing mail for inspection during development |
+
+### URLs
+
+After adding host entries (see setup below), services are available at:
+
+- **Application**: `https://example.test`
+- **phpMyAdmin**: `https://pma.example.test`
+- **Maildev**: `https://maildev.example.test`
+
+> **Note:** `example.test` is a placeholder. Replace it with your project's domain in the `Caddyfile` and your hosts file / dnsmasq config.
+
+### Setup
+
+1. **Add hosts entries** on your host machine (or use dnsmasq to map `*.test → 127.0.0.1`):
+
+   ```
+   # /etc/hosts (Linux/macOS) or C:\Windows\System32\drivers\etc\hosts (Windows)
+   127.0.0.1 example.test maildev.example.test pma.example.test
+   ```
+
+   Alternatively, configure dnsmasq:
+   ```
+   # /etc/dnsmasq.d/test.conf
+   address=/.test/127.0.0.1
+   ```
+
+2. **Configure ports** (optional — required if running multiple instances in parallel on the same domain):
+
+   ```bash
+   cp joomla/.devcontainer/.env.example joomla/.devcontainer/.env
+   # Edit CADDY_HTTP_PORT and CADDY_HTTPS_PORT as needed
+   ```
+
+3. **Open in VS Code** and select "Reopen in Container" when prompted.
+
+### Xdebug
+
+Xdebug is pre-configured in the `web.local` container and can be triggered on demand:
+- **Trigger mode**: `start_with_request=trigger`
+- **IDE key**: `VSCODE`
+
+### Source Code
+
+The project source is mounted from the host at `../../src` (relative to `joomla/.devcontainer/`) into `/usr/src/project` inside the container.
+
+### Trusting Caddy's Root CA on the Host System
+
+Caddy generates a local root CA (stored in the `caddy_data` volume) and uses it to sign certificates for your `.test` domains via `tls internal`. Browsers and `curl` will show certificate warnings until the root CA is trusted by your system.
+
+**Step 1 — Export the root CA from the Caddy container:**
+
+```bash
+docker compose -f joomla/.devcontainer/docker-compose.yml cp \
+  caddy:/data/pki/authorities/local/root.crt \
+  caddy-root-ca.crt
+```
+
+**Step 2 — Add it to the system trust store:**
+
+_Fedora / RHEL / CentOS:_
+```bash
+sudo mv caddy-root-ca.crt /etc/pki/ca-trust/source/anchors/caddy-root-ca.crt
+sudo update-ca-trust
+```
+
+_Debian / Ubuntu:_
+```bash
+sudo mv caddy-root-ca.crt /usr/local/share/ca-certificates/caddy-root-ca.crt
+sudo update-ca-certificates
+```
+
+**Step 3 — Verify:**
+
+```bash
+curl -v https://example.test
+# Look for: * SSL certificate verify ok.
+```
+
+> **Note:** Browsers (Chrome, Firefox) manage their own certificate stores. You may need to import `caddy-root-ca.crt` into the browser manually — or restart the browser after updating the system store (Chrome reads the system store on Linux).
+
+> **Multiple Caddy instances:** Each Caddy container generates its own root CA. If you run several Joomla devcontainer instances in parallel, export and trust the root CA from each one. Use a unique filename per project to avoid overwriting a previously trusted certificate:
+> ```bash
+> # Example for a second project
+> sudo cp caddy-root-ca.crt /etc/pki/ca-trust/source/anchors/caddy-root-ca-myproject.crt
+> sudo update-ca-trust
+> ```
 
 ## Further Documentation
 

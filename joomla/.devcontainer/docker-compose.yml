@@ -1,0 +1,78 @@
+services:
+  web.local:
+    image: thecodingmachine/php:8.5-v5-apache-node24@sha256:a09f4dd2cd8b7e040875b4cbbc4f7bdbe29706804126e383b5beeb948a2ee1a7
+    # image: thecodingmachine/php:8.3-v5-apache-node24@sha256:1d5c35130114fe122c2b58695672eacb60710e7b1c5ca7310f366a2aee30d94f
+    # image: thecodingmachine/php:8.1-v5-apache-node22@sha256:213edc0c1b91e5659c66abfa9fb1cab864ed74b72b051dd25254fd48f2f0bd97
+    # image: thecodingmachine/php:7.4.15-v4-apache@sha256:6baf83bef59343f25182b28868ced9e8b077e572c723ac2c9cc9e783169316dd
+    environment:
+      STARTUP_COMMAND_01: sudo chown docker:docker /home/docker
+      STARTUP_COMMAND_02: /usr/local/bin/init-joomla.sh
+      JOOMLA_VERSION: ${JOOMLA_VERSION:-}
+      PHP_INI_XDEBUG__START_WITH_REQUEST: trigger
+      PHP_INI_XDEBUG__IDEKEY: VSCODE
+      # PHP INI ERROR LOG
+      PHP_INI_LOG_ERRORS: On
+      PHP_INI_ERROR_LOG: /var/log/apache2/error.log
+    depends_on:
+      - mysql
+      - maildev
+      - phpmyadmin
+    volumes:
+      - web:/var/www/html
+      # Web document root (contains dev sites and symlinks to custom sites)
+      - ../../src:/usr/src/project
+      - ./init-joomla.sh:/usr/local/bin/init-joomla.sh:ro
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      - ssitdocker-devcontainer
+
+  caddy:
+    image: caddy:2@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
+    depends_on:
+      - web.local
+    ports:
+      - ${CADDY_HTTP_PORT:-80}:80
+      - ${CADDY_HTTPS_PORT:-443}:443
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - ssitdocker-devcontainer
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    command: --default-authentication-plugin=mysql_native_password --log_error_suppression_list=MY-013360
+    volumes:
+      - mysql_8_0_data:/var/lib/mysql
+    networks:
+      - ssitdocker-devcontainer
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: root
+      UPLOAD_LIMIT: 999M
+    depends_on:
+      - mysql
+    networks:
+      - ssitdocker-devcontainer
+  maildev:
+    image: maildev/maildev
+    networks:
+      - ssitdocker-devcontainer
+
+networks:
+  ssitdocker-devcontainer:
+
+volumes:
+  web:
+  mysql_8_0_data:
+  caddy_data:
+  caddy_config:

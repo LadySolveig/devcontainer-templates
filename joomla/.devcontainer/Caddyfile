@@ -1,0 +1,14 @@
+example.test {
+    tls internal
+    reverse_proxy web.local:80
+}
+
+maildev.example.test {
+    tls internal
+    reverse_proxy maildev:1080
+}
+
+pma.example.test {
+    tls internal
+    reverse_proxy phpmyadmin:80
+}

@@ -1,0 +1,12 @@
+{
+	"name": "ssitdocker.devcontainer-joomla",
+	"dockerComposeFile": [
+		"docker-compose.yml"
+	],
+	"service": "web.local",
+	"workspaceFolder": "/var/www/html",
+	"shutdownAction": "stopCompose",
+	"remoteUser": "docker",
+	"updateRemoteUserUID": true,
+	"portsAttributes": {}
+}
