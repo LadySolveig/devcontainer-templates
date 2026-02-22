@@ -51,6 +51,6 @@
     "ANTHROPIC_MODEL": "sonnet"
   },
   "initializeCommand": "bash -c 'DC=\".devcontainer/claude\"; GM=\"$DC/git-main\"; [ -L \"$GM\" ] && unlink \"$GM\" || [ -e \"$GM\" ] && rm -rf \"$GM\" || true; if [ -f .git ] && grep -q \"gitdir:\" .git 2>/dev/null; then GD=$(grep \"gitdir:\" .git | cut -d\" \" -f2); [[ ! \"$GD\" = /* ]] && GD=\"$(cd \"$(dirname \"$GD\")\" 2>/dev/null && pwd)/$(basename \"$GD\")\" || true; MD=$(echo \"$GD\" | sed \"s|/worktrees/[^/]*$||\"); [ -d \"$MD\" ] && ln -s \"$MD\" \"$GM\" || mkdir -p \"$GM\"; else mkdir -p \"$GM\"; fi;'",
-  "postStartCommand": "sudo /usr/local/bin/init-git-worktree.sh && sudo /usr/local/bin/init-firewall.sh",
+  "postStartCommand": "mkdir -p ~/.claude/agents && cp -u /usr/local/share/claude-defaults/mcp.json /usr/local/share/claude-defaults/CLAUDE.md ~/.claude/ && cp -u /usr/local/share/claude-defaults/agents/*.md ~/.claude/agents/ && echo 'Config sync complete' && sudo /usr/local/bin/init-git-worktree.sh && sudo /usr/local/bin/init-firewall.sh",
   "waitFor": "postStartCommand"
 }

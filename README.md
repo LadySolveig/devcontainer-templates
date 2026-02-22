@@ -10,6 +10,7 @@ This repository contains a collection of development container (devcontainer) te
 - [Enabling/Disabling Playwright Service](#enablingdisabling-playwright-service)
 - [Using Playwright with Claude Code](#using-playwright-with-claude-code)
 - [Resource Limits](#resource-limits)
+- [Using Fetch Service (Optional)](#using-fetch-service-optional)
 - [Using llama.cpp Service (Optional)](#using-llamacpp-service-optional)
 - [Git Worktree Support](#git-worktree-support)
 - [Configuration](#configuration)
@@ -31,20 +32,22 @@ This repository contains a collection of development container (devcontainer) te
 
 ## Architecture
 
-The Claude Sandbox uses a **multi-container Docker Compose setup** with three services:
+The Claude Sandbox uses a **multi-container Docker Compose setup** with four services:
 
 - **workspace**: Main development environment with Claude CLI, Node.js 22, and strict firewall security
 - **playwright** (optional): MCP-based browser automation service for web testing, screenshots, and page analysis
+- **fetch** (optional): MCP-based HTTP fetch service that gives Claude unrestricted web access for research
 - **llama.cpp** (optional): Local LLM inference server with Vulkan GPU acceleration for running quantized language models
 
 ### Multi-Container Benefits
 - **Official MCP Integration**: Uses Microsoft's official Playwright MCP server for native Claude Code integration
-- **Optional services**: Enable/disable Playwright and llama.cpp based on your needs
-- **Resource isolation**: Services run in separate containers with defined limits (2GB RAM, 2 CPU for Playwright)
-- **Network security**: Playwright has no firewall restrictions (for testing external websites), while workspace remains locked down
+- **Optional services**: Enable/disable Playwright, fetch, and llama.cpp based on your needs
+- **Resource isolation**: Services run in separate containers with defined limits (2GB RAM, 2 CPU for Playwright; 512MB for fetch)
+- **Network security**: Playwright and fetch containers have no outbound firewall (for external access), while workspace remains locked down; fetch has SSRF protection blocking internal Docker services
 - **Test local and external**: Can test both your local dev servers (`http://workspace:3000`) and external websites
+- **Web research**: Claude can fetch and read arbitrary URLs via the fetch MCP tool
 - **Local AI inference**: Run your own LLM models locally with GPU acceleration via llama.cpp
-- **Independent updates**: Update workspace, Playwright, and llama.cpp images separately
+- **Independent updates**: Update workspace, Playwright, fetch, and llama.cpp images separately
 
 ## Building Docker Images
 
@@ -69,6 +72,13 @@ This repository uses **pre-built Docker images** for both services. Build them b
 - Xvfb for headless display rendering
 - Chromium CDP (Chrome DevTools Protocol) endpoint with HTTP proxy
 - Resource-limited for stability (2GB RAM, 2 CPU)
+
+**Fetch Image:**
+- Node 24 Alpine base
+- `mcp-server-fetch` (Python) for fetching URLs and returning markdown content
+- `supergateway` bridges the stdio MCP server to SSE over HTTP (port 8808)
+- SSRF firewall (blocks RFC1918/loopback/link-local outbound)
+- Resource-limited (512MB RAM, 1 CPU)
 
 ### Build Workspace Image
 ```bash
@@ -106,11 +116,18 @@ export PLAYWRIGHT_VERSION=v1.56.0
 
 **Note:** The Playwright base image (~2.5GB) includes all browsers. First build may take several minutes.
 
-### Build Both Images
-You can build both images sequentially:
+### Build Fetch Image
+```bash
+cd claude-sandbox/fetch
+./build.sh
+```
+
+### Build All Images
+You can build all images sequentially:
 ```bash
 cd claude-sandbox/image && ./build.sh
 cd ../playwright && ./build.sh
+cd ../fetch && ./build.sh
 ```
 
 ## Enabling/Disabling Playwright Service
@@ -257,6 +274,65 @@ The Playwright service has defined resource limits for stability:
 - **CPU**: 2 cores maximum
 - **Memory**: 2GB maximum
 - **Shared Memory**: 2GB (required for Chromium rendering)
+
+## Using Fetch Service (Optional)
+
+The fetch service gives Claude the ability to **fetch and read arbitrary URLs** via the MCP `fetch` tool. The workspace container's firewall blocks all outbound HTTP, so this sidecar provides an escape hatch for web research while keeping the workspace itself locked down.
+
+### Architecture
+
+```
+┌─────────────────────────────────┐       ┌──────────────────────────────┐
+│  Workspace Container            │       │  Fetch Container             │
+│                                 │       │                              │
+│  - Claude Code                  │       │  - mcp-server-fetch (Python) │
+│  - fetch MCP client (SSE)       │──────►│  - supergateway (SSE bridge) │
+│  - Strict firewall              │       │  - SSRF blocklist (iptables) │
+│                                 │       │  - 512MB RAM, 1 CPU limit    │
+└─────────────────────────────────┘       └──────────────────────────────┘
+         http://fetch:8808/sse (MCP SSE endpoint)
+```
+
+### Enabling/Disabling Fetch Service
+
+The fetch service is **disabled by default**. To enable it:
+
+1. Edit `.devcontainer/devcontainer.json` and add `"fetch"` to `runServices`:
+   ```json
+   "runServices": ["workspace", "fetch"]
+   ```
+
+2. Rebuild your devcontainer in VS Code
+
+3. Claude Code will automatically detect and use the fetch MCP tool
+
+To disable, remove `"fetch"` from `runServices`:
+```json
+"runServices": ["workspace"]
+```
+
+### Using Fetch with Claude
+
+Once enabled, simply ask Claude to fetch URLs:
+
+```
+"Fetch https://example.com and summarize the content"
+
+"Read the documentation at https://docs.example.com/api and explain the endpoints"
+
+"Fetch this page and extract all the code examples: https://..."
+```
+
+Claude Code will automatically use the `fetch` MCP tool to retrieve web content and return it as markdown.
+
+### Security Properties
+
+- ✅ Workspace firewall is **untouched** — no new holes in the workspace container
+- ✅ Port 8808 not exposed to host (internal Docker network only, via `expose`)
+- ✅ Service is opt-in (disabled by default)
+- ✅ **SSRF protection**: RFC1918, loopback, and link-local ranges are blocked via iptables inside the fetch container — Claude cannot use the fetch tool to reach internal Docker services (`workspace`, `playwright`, `llama.cpp`) even if instructed to
+- ✅ Docker DNS (`127.0.0.11:53`) is explicitly allowed so hostname resolution works
+- ⚠️ The fetch container has unrestricted access to public internet (same as playwright)
 
 ## Using llama.cpp Service (Optional)
 
@@ -550,6 +626,13 @@ To enable Playwright:
 }
 ```
 
+To enable fetch:
+```json
+{
+  "runServices": ["workspace", "fetch"]
+}
+```
+
 To enable llama.cpp:
 ```json
 {
@@ -557,10 +640,10 @@ To enable llama.cpp:
 }
 ```
 
-To enable both optional services:
+To enable all optional services:
 ```json
 {
-  "runServices": ["workspace", "playwright", "llama.cpp"]
+  "runServices": ["workspace", "playwright", "fetch", "llama.cpp"]
 }
 ```
 
@@ -570,7 +653,7 @@ The setup uses Docker named volumes for persistence:
 
 **Workspace volumes:**
 - `claude-code-bashhistory`: Bash command history (persistent across rebuilds)
-- `claude-code-config`: Claude CLI configuration, MCP settings, and agents (persistent across rebuilds)
+- `claude-code-config`: Claude CLI configuration, MCP settings, and agents (persistent across rebuilds). Managed config files (`agents/*.md`, `mcp.json`, `CLAUDE.md`) are automatically synced from the image on every container start — only newer files overwrite existing ones (`cp -u`), so user edits are preserved until the next image rebuild. No need to delete the volume to pick up config changes.
 
 **Playwright volumes:**
 - `playwright_browsers`: Pre-installed Playwright browsers (~2GB) - Chromium, Firefox, Webkit (persistent across rebuilds)
@@ -621,6 +704,16 @@ curl -v http://playwright:9222/json/version
 - ✅ Resource limited (2GB RAM, 2 CPU cores)
 - ✅ Port 9222 not exposed to host (internal only)
 
+**Fetch Container:**
+- ✅ SSRF blocklist via iptables (RFC1918/loopback/link-local blocked)
+- ✅ Application-layer IP validation (scheme check + hostname resolution check before request)
+- ✅ Fetched content wrapped in UNTRUSTED EXTERNAL CONTENT markers (prompt injection mitigation)
+- ✅ Response truncated at 50 000 chars (reduces injection surface)
+- ⚠️ Otherwise unrestricted outbound internet access (required for fetching arbitrary URLs)
+- ✅ Network isolated from host (only workspace can access it)
+- ✅ Resource limited (512MB RAM, 1 CPU)
+- ✅ Port 8808 not exposed to host (internal only)
+
 **llama.cpp Container:**
 - ✅ Port 8080 not exposed to host (internal Docker network only)
 - ✅ Network isolated from external access
@@ -630,7 +723,7 @@ curl -v http://playwright:9222/json/version
 - ⚠️ Consumes GPU resources even when idle
 
 **Recommendations:**
-- Only enable optional services (Playwright, llama.cpp) when actively needed
+- Only enable optional services (Playwright, fetch, llama.cpp) when actively needed
 - Disable them when not in use by removing from `runServices`
 - For llama.cpp: only load models from trusted sources to prevent model-based attacks
 

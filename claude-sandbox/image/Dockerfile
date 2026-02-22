@@ -115,10 +115,22 @@ RUN echo "Installing Claude (version: ${CLAUDE_CODE_VERSION})"; \
       which claude && \
       claude --version;
 
-# Copy default agents and MCP configuration
+# --- Default config files (agents, MCP, global Claude instructions) ---
+# Managed in two phases:
+#   Phase 1: Seeds /home/node/.claude/ for first-time volume creation
+#            (Docker populates named volumes from the image only on initial mount)
+#   Phase 2: Stages reference copies at /usr/local/share/claude-defaults/
+#            (not shadowed by the volume). postStartCommand copies from here
+#            into the volume on every container start.
 RUN mkdir -p /home/node/.claude/agents/
 COPY --chown=node:node agents/ /home/node/.claude/agents/
 COPY --chown=node:node mcp.json /home/node/.claude/mcp.json
+COPY --chown=node:node global-CLAUDE.md /home/node/.claude/CLAUDE.md
+
+RUN mkdir -p /usr/local/share/claude-defaults/agents/
+COPY --chown=node:node agents/ /usr/local/share/claude-defaults/agents/
+COPY --chown=node:node mcp.json /usr/local/share/claude-defaults/mcp.json
+COPY --chown=node:node global-CLAUDE.md /usr/local/share/claude-defaults/CLAUDE.md
 
 # Copy and set up firewall script
 COPY init-firewall.sh /usr/local/bin/
