@@ -149,4 +149,4 @@ fi
 log "Extracting to $WEBROOT…"
 unzip -q "$TMPZIP" -d "$WEBROOT"
 
-log "Joomla $TAG installed successfully in $WEBROOT."
+log "Joomla $TAG downloaded successfully in $WEBROOT."
