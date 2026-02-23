@@ -1,5 +1,9 @@
 # Devcontainer Templates and Images
 
+> [!IMPORTANT]
+> This is solely a showcase. For use, review the code thoroughly, validate security practices, and adapt as needed. 
+
+
 This repository contains a collection of development container (devcontainer) templates and Docker images designed to streamline the setup of development environments for various projects. Each template is tailored to specific use cases, providing pre-configured settings and dependencies to enhance productivity.
 
 ## Table of Contents
